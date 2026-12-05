@@ -1,12 +1,11 @@
-import { randomBytes } from 'node:crypto'
 import { FastifyInstance } from 'fastify'
-import "dotenv/config";
+import rateLimit from "@fastify/rate-limit";
 import { count, eq, sql } from 'drizzle-orm'
+import { randomBytes } from 'node:crypto'
+import Redis from 'ioredis'
 import { db } from "./db"
 import { links, clicks } from './db/schema'
-import Redis from 'ioredis'
 import 'dotenv/config'
-import rateLimit from "@fastify/rate-limit";
 
 const redisUrl = process.env.REDIS_URL;
 if (!redisUrl) {
@@ -39,7 +38,14 @@ function getPgErrorCode(err: unknown): string | undefined {
     return e.code ?? e.cause?.code;
 }
 
-function isLinkAlreadyExists(originalUrl: string): Promise<boolean> {
+class CustomCodeInUseError extends Error {
+    constructor() {
+        super("Custom code is already in use");
+        this.name = "CustomCodeInUseError";
+    }
+}
+
+async function isLinkAlreadyExists(originalUrl: string): Promise<boolean> {
     return db.select().from(links).where(eq(links.originalUrl, originalUrl)).limit(1).then(result => result.length > 0);
 }
 
@@ -64,8 +70,7 @@ async function createShortLink(originalUrl: string, customCode: string | undefin
             return inserted;
         } catch (err) {
             if (customCode && getPgErrorCode(err) === "23505") {
-                // If a custom code is provided and there's a uniqueness violation, throw an error
-                throw new Error("Custom code is already in use");
+                throw new CustomCodeInUseError();
             }
 
             if (getPgErrorCode(err) === "23505") {
@@ -126,12 +131,19 @@ export default function routes(fastify: FastifyInstance) {
             return reply.code(400).send({ error: "Invalid URL" });
         }
 
-        const link = await createShortLink(url, customCode);
-        const shortUrl = buildShortUrl(link.code);
-        return reply.code(201).send({
-            code: link.code,
-            shortUrl,
-        });
+        try {
+            const link = await createShortLink(url, customCode);
+            const shortUrl = buildShortUrl(link.code);
+            return reply.code(201).send({
+                code: link.code,
+                shortUrl,
+            });
+        } catch (err) {
+            if (err instanceof CustomCodeInUseError) {
+                return reply.code(409).send({ error: err.message });
+            }
+            throw err;
+        }
     });
 
     fastify.get("/:code", async (request, reply) => {

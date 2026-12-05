@@ -1,25 +1,25 @@
-import Fastify from 'fastify'
 import "dotenv/config"
-import routes from './routes'
+import { buildApp } from './app'
 
-const fastify = Fastify({
-  logger: true
-})
+const app = buildApp();
 
-fastify.get('/', async (request, reply) => {
+app.get('/', async (request, reply) => {
   return { hello: 'world' }
 })
-
-fastify.register(routes, { prefix: '/' });
 
 /**
  * Run the server!
  */
 const start = async () => {
   try {
-    await fastify.listen({ port: Number(process.env.PORT) || 3000 })
+    const port = Number(process.env.PORT) || 3000
+    const address = await app.listen({
+      port,
+      host: process.env.HOST || '0.0.0.0',
+    })
+    app.log.info(`Server listening at ${address}`)
   } catch (err) {
-    fastify.log.error(err)
+    app.log.error(err)
     process.exit(1)
   }
 }
