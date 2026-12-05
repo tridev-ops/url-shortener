@@ -15,8 +15,7 @@ A URL shortener built with Fastify, PostgreSQL, Drizzle ORM, and Redis.
 
 - Node.js
 - pnpm
-- PostgreSQL
-- Redis
+- Docker with Docker Compose
 
 ## Setup
 
@@ -26,12 +25,18 @@ A URL shortener built with Fastify, PostgreSQL, Drizzle ORM, and Redis.
 pnpm install
 ```
 
-2. Create a `.env` file:
+2. Start the local PostgreSQL and Redis containers:
+
+```bash
+docker compose up -d
+```
+
+3. Configure `.env`:
 
 ```env
 PORT=3000
 APP_URL=http://localhost:3000
-DATABASE_URL=postgresql://user:password@localhost:5432/url_shortener
+DATABASE_URL=postgresql://app:app@localhost:5433/shortener
 REDIS_URL=redis://localhost:6379
 ```
 
@@ -39,14 +44,14 @@ REDIS_URL=redis://localhost:6379
 - `REDIS_URL` is required.
 - `APP_URL` controls generated short URLs and defaults to `http://localhost:<PORT>`.
 
-3. Generate and apply the database schema:
+4. Generate and apply the database schema:
 
 ```bash
 pnpm exec drizzle-kit generate
 pnpm exec drizzle-kit push
 ```
 
-4. Start the server:
+5. Start the server:
 
 ```bash
 pnpm start
