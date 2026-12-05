@@ -4,8 +4,16 @@ export const links = pgTable("links", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   originalUrl: text("original_url").notNull(),
-  clicks: integer("clicks").default(0).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const clicks = pgTable("clicks", {
+  id: serial("id").primaryKey(),
+  urlId: integer("url_id")
+    .notNull()
+    .references(() => links.id, { onDelete: "cascade" }),
+  clickedAt: timestamp("clicked_at", { withTimezone: true }).notNull().defaultNow(),
+  referrer: text("referrer"),
 });
 
 export type Link = typeof links.$inferSelect;

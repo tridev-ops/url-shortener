@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { FastifyInstance } from 'fastify'
 import "dotenv/config";
-import { eq, sql } from 'drizzle-orm'
+import { count, eq, sql } from 'drizzle-orm'
 import { db } from "./db"
-import { links } from './db/schema'
+import { links, clicks } from './db/schema'
 import Redis from 'ioredis'
 import 'dotenv/config'
 import rateLimit from "@fastify/rate-limit";
@@ -15,18 +15,18 @@ if (!redisUrl) {
 const redis = new Redis(redisUrl);
 
 const shortenSchema = {
-  body: {
-    type: "object",
-    required: ["url"],
-    properties: {
-      url: { type: "string", minLength: 1 },
-      customCode: {
-        type: "string",
-        pattern: "^[a-zA-Z0-9_-]{3,20}$",
-      },
+    body: {
+        type: "object",
+        required: ["url"],
+        properties: {
+            url: { type: "string", minLength: 1 },
+            customCode: {
+                type: "string",
+                pattern: "^[a-zA-Z0-9_-]{3,20}$",
+            },
+        },
+        additionalProperties: false,
     },
-    additionalProperties: false,
-  },
 };
 
 function generateCode(byteLength = 4): string {
@@ -67,7 +67,7 @@ async function createShortLink(originalUrl: string, customCode: string | undefin
                 // If a custom code is provided and there's a uniqueness violation, throw an error
                 throw new Error("Custom code is already in use");
             }
-            
+
             if (getPgErrorCode(err) === "23505") {
                 continue; // Collision on `code` — generate a new one and retry
             }
@@ -83,6 +83,18 @@ function buildShortUrl(code: string): string {
     const rawBase = process.env.APP_URL || `http://localhost:${process.env.PORT || 3000}`;
     const normalizedBase = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     return new URL(code, normalizedBase).toString();
+}
+
+function parseCachedLink(value: string): { id: number; url: string } | null {
+    try {
+        const parsed = JSON.parse(value) as { id?: unknown; url?: unknown };
+        if (typeof parsed.id === "number" && typeof parsed.url === "string") {
+            return { id: parsed.id, url: parsed.url };
+        }
+    } catch {
+        // The cached value may be a legacy plain URL.
+    }
+    return null;
 }
 
 export default function routes(fastify: FastifyInstance) {
@@ -127,9 +139,21 @@ export default function routes(fastify: FastifyInstance) {
 
         const cacheKey = `url:${code}`;
         let originalUrl: string | null = null;
+        let urlId: number | null = null;
 
         try {
-            originalUrl = await redis.get(cacheKey);
+            const cachedValue = await redis.get(cacheKey);
+            if (cachedValue !== null) {
+                const cachedLink = parseCachedLink(cachedValue);
+                if (cachedLink) {
+                    originalUrl = cachedLink.url;
+                    urlId = cachedLink.id;
+                    console.log(`Cache hit for code: ${code}, redirecting to ${originalUrl}`);
+                } else {
+                    // Support entries cached by the previous plain-string format.
+                    originalUrl = cachedValue;
+                }
+            }
         } catch (err) {
             // If Redis is unreachable or times out, don't fail the redirect—fall back to Postgres
             request.log.warn({ err, cacheKey }, "Redis GET failed, falling back to DB");
@@ -145,21 +169,38 @@ export default function routes(fastify: FastifyInstance) {
             }
 
             originalUrl = link[0].originalUrl
+            urlId = link[0].id;
 
             // Cache the URL in Redis for 1 hour (3600 seconds) on a cache miss
             try {
-                await redis.set(cacheKey, link[0].originalUrl, "EX", 3600);
+                await redis.set(
+                    cacheKey,
+                    JSON.stringify({ id: link[0].id, url: link[0].originalUrl }),
+                    "EX",
+                    3600,
+                );
             } catch (err) {
                 request.log.warn({ err, cacheKey }, "Redis SET failed, continuing redirect");
             }
-        } else {
+        } else if (urlId === null) {
+            // Legacy cache entry: fetch only the link ID from Postgres.
+            const link = await db.select({ id: links.id })
+                .from(links)
+                .where(eq(links.code, code))
+                .limit(1);
+            urlId = link[0]?.id ?? null;
+            if (urlId === null) {
+                return reply.code(404).send({ error: 'Link not found' })
+            }
             console.log(`Cache hit for code: ${code}, redirecting to ${originalUrl}`);
         }
-
-        // Increment clicks
-        await db.update(links)
-            .set({ clicks: sql`${links.clicks} + 1` })
-            .where(eq(links.code, code))
+        if (urlId === null || originalUrl === null) {
+            return reply.code(404).send({ error: 'Link not found' })
+        }
+        void db
+            .insert(clicks)
+            .values({ urlId: urlId, referrer: request.headers.referer ?? null })
+            .catch((err) => request.log.error(err, "click insert failed"));
 
         // Redirect to original url
         return reply.redirect(originalUrl)
@@ -174,10 +215,20 @@ export default function routes(fastify: FastifyInstance) {
             return reply.code(404).send({ error: 'Link not found' })
         }
 
+        const day = sql<string>`to_char(${clicks.clickedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+
+        const perDay = await db
+            .select({ day, clicks: count() })
+            .from(clicks)
+            .where(eq(clicks.urlId, link[0].id))
+            .groupBy(day)
+            .orderBy(day);
+
         return reply.send({
             code: link[0].code,
             originalUrl: link[0].originalUrl,
-            clicks: link[0].clicks,
-        })
+            clicks: perDay.reduce((sum, row) => sum + row.clicks, 0),
+            perDay,
+        });
     })
 }
