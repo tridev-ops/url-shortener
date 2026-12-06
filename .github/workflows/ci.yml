@@ -30,6 +30,7 @@ jobs:
       APP_URL: http://localhost:3000
       DATABASE_URL: postgres://app:app@localhost:5432/shortener_test
       REDIS_URL: redis://localhost:6379/1
+      JWT_SECRET: test-secret
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
