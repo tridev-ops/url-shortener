@@ -1,11 +1,11 @@
 import { FastifyInstance } from "fastify";
 import rateLimit from "@fastify/rate-limit";
-import { count, eq, and, isNull, sql } from "drizzle-orm";
+import { count, eq, and, isNull, sql, desc } from "drizzle-orm";
 import { randomBytes } from "node:crypto";
 import { db } from "./db";
 import { links, clicks } from "./db/schema";
 import { redis } from "./db/redis";
-import { optionalAuth } from "./guards";
+import { optionalAuth, requireAuth } from "./guards";
 import "dotenv/config";
 
 const shortenSchema = {
@@ -259,33 +259,88 @@ export default function routes(fastify: FastifyInstance) {
     return reply.redirect(originalUrl);
   });
 
-  fastify.get("/:code/stats", async (request, reply) => {
-    const { code } = request.params as { code: string };
+  fastify.get(
+    "/:code/stats",
+    { preHandler: optionalAuth },
+    async (request, reply) => {
+      const { code } = request.params as { code: string };
 
-    const link = await db
-      .select()
-      .from(links)
-      .where(eq(links.code, code))
-      .limit(1);
+      const link = await db
+        .select()
+        .from(links)
+        .where(eq(links.code, code))
+        .limit(1);
 
-    if (link.length === 0) {
-      return reply.code(404).send({ error: "Link not found" });
-    }
+      if (link.length === 0) {
+        return reply.code(404).send({ error: "Link not found" });
+      }
 
-    const day = sql<string>`to_char(${clicks.clickedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+      const ownerId = link[0].userId;
+      if (ownerId !== null) {
+        if (!request.user)
+          return reply.code(401).send({ error: "Unauthorized" });
+        if (Number(request.user.sub) !== ownerId) {
+          return reply.code(403).send({ error: "Forbidden" });
+        }
+      }
 
-    const perDay = await db
-      .select({ day, clicks: count() })
-      .from(clicks)
-      .where(eq(clicks.urlId, link[0].id))
-      .groupBy(day)
-      .orderBy(day);
+      const day = sql<string>`to_char(${clicks.clickedAt} at time zone 'UTC', 'YYYY-MM-DD')`;
 
-    return reply.send({
-      code: link[0].code,
-      originalUrl: link[0].originalUrl,
-      clicks: perDay.reduce((sum, row) => sum + row.clicks, 0),
-      perDay,
-    });
-  });
+      const perDay = await db
+        .select({ day, clicks: count() })
+        .from(clicks)
+        .where(eq(clicks.urlId, link[0].id))
+        .groupBy(day)
+        .orderBy(day);
+
+      return reply.send({
+        code: link[0].code,
+        originalUrl: link[0].originalUrl,
+        clicks: perDay.reduce((sum, row) => sum + row.clicks, 0),
+        perDay,
+      });
+    },
+  );
+
+  fastify.get(
+    "/me/links",
+    {
+      preHandler: requireAuth,
+      schema: {
+        querystring: {
+          type: "object",
+          properties: {
+            limit: { type: "integer", minimum: 1, maximum: 100, default: 50 },
+            offset: { type: "integer", minimum: 0, default: 0 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
+      const userId = Number(request.user.sub);
+      const { limit, offset } = request.query as {
+        limit: number;
+        offset: number;
+      };
+
+      const rows = await db
+        .select({
+          code: links.code,
+          originalUrl: links.originalUrl,
+          createdAt: links.createdAt,
+          clicks: count(clicks.id),
+        })
+        .from(links)
+        .leftJoin(clicks, eq(clicks.urlId, links.id))
+        .where(eq(links.userId, userId))
+        .groupBy(links.id)
+        .orderBy(desc(links.createdAt), desc(links.id))
+        .limit(limit)
+        .offset(offset);
+
+      return reply.send(
+        rows.map((row) => ({ ...row, shortUrl: buildShortUrl(row.code) })),
+      );
+    },
+  );
 }

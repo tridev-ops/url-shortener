@@ -152,3 +152,58 @@ describe("GET /:code/stats", () => {
         });
     });
 });
+
+describe("GET /me/links", () => {
+  const auth = (token: string) => ({ authorization: `Bearer ${token}` });
+
+  it("requires a token", async () => {
+    const res = await app.inject({ method: "GET", url: "/me/links" });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("lists only my links, with click counts", async () => {
+    const tokenA = await getToken("a@example.com");
+    const tokenB = await getToken("b@example.com");
+
+    await app.inject({ method: "POST", url: "/shorten",
+      payload: { url: "https://a.com", customCode: "alink" }, headers: auth(tokenA) });
+    await app.inject({ method: "POST", url: "/shorten",
+      payload: { url: "https://b.com", customCode: "blink" }, headers: auth(tokenB) });
+    await app.inject({ method: "GET", url: "/alink" });
+    await app.inject({ method: "GET", url: "/alink" });
+
+    await vi.waitFor(async () => {
+      const res = await app.inject({ method: "GET", url: "/me/links", headers: auth(tokenA) });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body).toHaveLength(1);
+      expect(body[0].code).toBe("alink");
+      expect(body[0].clicks).toBe(2);
+    });
+
+    // a link with no clicks still shows up, with 0
+    const resB = await app.inject({ method: "GET", url: "/me/links", headers: auth(tokenB) });
+    expect(resB.json()[0].clicks).toBe(0);
+  });
+});
+
+describe("stats access", () => {
+  it("owned links need the owner's token", async () => {
+    const owner = await getToken("a@example.com");
+    const other = await getToken("b@example.com");
+    await app.inject({ method: "POST", url: "/shorten",
+      payload: { url: "https://a.com", customCode: "mine1" },
+      headers: { authorization: `Bearer ${owner}` } });
+
+    const anon = await app.inject({ method: "GET", url: "/mine1/stats" });
+    expect(anon.statusCode).toBe(401);
+
+    const wrong = await app.inject({ method: "GET", url: "/mine1/stats",
+      headers: { authorization: `Bearer ${other}` } });
+    expect(wrong.statusCode).toBe(403);
+
+    const ok = await app.inject({ method: "GET", url: "/mine1/stats",
+      headers: { authorization: `Bearer ${owner}` } });
+    expect(ok.statusCode).toBe(200);
+  });
+});
