@@ -1,4 +1,3 @@
-// test/links.test.ts
 import { beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { sql, eq } from "drizzle-orm";
 import { buildApp } from "../src/app";
@@ -80,5 +79,24 @@ describe("GET /:code", () => {
     it("returns 404 for an unknown code", async () => {
         const res = await app.inject({ method: "GET", url: "/nope" });
         expect(res.statusCode).toBe(404);
+    });
+});
+
+describe("GET /:code/stats", () => {
+    it("counts clicks and groups them by day", async () => {
+        await app.inject({ method: "POST", url: "/shorten",
+            payload: { url: "https://example.com", customCode: "abc" } });
+
+        for (let i = 0; i < 3; i++) {
+            await app.inject({ method: "GET", url: "/abc" });
+        }
+
+        await vi.waitFor(async () => {
+            const res = await app.inject({ method: "GET", url: "/abc/stats" });
+            const body = res.json();
+            expect(body.clicks).toBe(3);
+            expect(body.perDay).toHaveLength(1);
+            expect(body.perDay[0].clicks).toBe(3);
+        });
     });
 });

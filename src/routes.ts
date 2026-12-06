@@ -2,16 +2,10 @@ import { FastifyInstance } from 'fastify'
 import rateLimit from "@fastify/rate-limit";
 import { count, eq, sql } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
-import Redis from 'ioredis'
 import { db } from "./db"
 import { links, clicks } from './db/schema'
+import { redis } from './db/redis';
 import 'dotenv/config'
-
-const redisUrl = process.env.REDIS_URL;
-if (!redisUrl) {
-    throw new Error("REDIS_URL is not configured");
-}
-const redis = new Redis(redisUrl);
 
 const shortenSchema = {
     body: {

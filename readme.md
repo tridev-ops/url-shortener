@@ -44,11 +44,17 @@ REDIS_URL=redis://localhost:6379
 - `REDIS_URL` is required.
 - `APP_URL` controls generated short URLs and defaults to `http://localhost:<PORT>`.
 
-4. Generate and apply the database schema:
+4. Apply the committed database migrations:
+
+```bash
+pnpm exec drizzle-kit migrate
+```
+
+When the schema changes, generate a migration, review and commit the files in `drizzle/`, then apply it with `pnpm exec drizzle-kit migrate`:
 
 ```bash
 pnpm exec drizzle-kit generate
-pnpm exec drizzle-kit push
+pnpm exec drizzle-kit migrate
 ```
 
 5. Start the server:
