@@ -1,3 +1,4 @@
+![CI](https://github.com/tridev-ops/url-shortener/actions/workflows/ci.yml/badge.svg)
 ```markdown
 # URL Shortener
 
@@ -64,6 +65,10 @@ pnpm start
 ```
 
 The server listens on `http://localhost:3000` by default.
+
+## Tests
+
+Set `DATABASE_URL` in `.env.test` to a test database, then run `pnpm test`. Vitest applies the committed Drizzle migrations to that database before running tests.
 
 ## API
 

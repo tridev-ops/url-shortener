@@ -1,7 +1,7 @@
-POST http://localhost:3000/shorten
+POST http://localhost:3000/auth/login
 Content-Type: application/json
 
 {
-  "url": "https://x.youtube.com/",
-  "customCode": "yout"
+  "email": "a@example.com",
+  "password": "password123"
 }

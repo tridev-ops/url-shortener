@@ -16,5 +16,14 @@ export const clicks = pgTable("clicks", {
   referrer: text("referrer"),
 });
 
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 export type Link = typeof links.$inferSelect;
 export type NewLink = typeof links.$inferInsert;
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
