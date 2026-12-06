@@ -15,6 +15,13 @@
       "when": 1796545358972,
       "tag": "0001_broken_jasper_sitwell",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796551443586,
+      "tag": "0002_clumsy_annihilus",
+      "breakpoints": true
     }
   ]
 }

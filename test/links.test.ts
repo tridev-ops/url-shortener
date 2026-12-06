@@ -2,16 +2,68 @@ import { beforeEach, afterAll, describe, expect, it, vi } from "vitest";
 import { sql, eq } from "drizzle-orm";
 import { buildApp } from "../src/app";
 import { db } from "../src/db";
-import { links, clicks } from "../src/db/schema";
+import { redis } from "../src/db/redis";
+import { links, clicks, users } from "../src/db/schema";
 
 const app = buildApp();
 
 beforeEach(async () => {
     await db.execute(sql`TRUNCATE links, clicks RESTART IDENTITY CASCADE`);
-    // also clear Redis db 1 (cache + rate-limit counters) so tests don't affect each other
+    await redis.flushdb();
 });
 
 afterAll(() => app.close());
+
+async function getToken(email: string) {
+  const creds = { email, password: "password123" };
+  await app.inject({ method: "POST", url: "/auth/register", payload: creds });
+  const res = await app.inject({ method: "POST", url: "/auth/login", payload: creds });
+  return res.json().token as string;
+}
+
+describe("link ownership", () => {
+  const shorten = (payload: object, token?: string) =>
+    app.inject({
+      method: "POST", url: "/shorten", payload,
+      headers: token ? { authorization: `Bearer ${token}` } : {},
+    });
+
+  it("anonymous links have no owner", async () => {
+    const res = await shorten({ url: "https://example.com" });
+    expect(res.statusCode).toBe(201);
+    const [link] = await db.select().from(links).where(eq(links.code, res.json().code));
+    expect(link.userId).toBeNull();
+  });
+
+  it("links created while logged in belong to that user", async () => {
+    const token = await getToken("a@example.com");
+    const res = await shorten({ url: "https://example.com" }, token);
+    expect(res.statusCode).toBe(201);
+    const [user] = await db.select().from(users).where(eq(users.email, "a@example.com"));
+    const [link] = await db.select().from(links).where(eq(links.code, res.json().code));
+    expect(link.userId).toBe(user.id);
+  });
+
+  it("rejects an invalid token with 401", async () => {
+    const res = await shorten({ url: "https://example.com" }, "not-a-real-token");
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("gives each user their own link for the same URL", async () => {
+    const tokenA = await getToken("a@example.com");
+    const tokenB = await getToken("b@example.com");
+    const a = await shorten({ url: "https://example.com" }, tokenA);
+    const b = await shorten({ url: "https://example.com" }, tokenB);
+    expect(a.json().code).not.toBe(b.json().code);
+  });
+
+  it("returns the same link when one user shortens a URL twice", async () => {
+    const token = await getToken("a@example.com");
+    const first = await shorten({ url: "https://example.com" }, token);
+    const second = await shorten({ url: "https://example.com" }, token);
+    expect(second.json().code).toBe(first.json().code);
+  });
+});
 
 describe("POST /shorten", () => {
     it("creates a link", async () => {

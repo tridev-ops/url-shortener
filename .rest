@@ -1,7 +1,15 @@
-POST http://localhost:3000/auth/login
+# POST http://localhost:3000/auth/login
+# Content-Type: application/json
+
+# {
+#   "email": "a@example.com",
+#   "password": "password123"
+# }
+
+POST http://localhost:3000/shorten
 Content-Type: application/json
 
 {
-  "email": "a@example.com",
-  "password": "password123"
+  "url": "https://www.google.com",
+  "customCode": "not-a-real-token"
 }

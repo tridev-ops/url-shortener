@@ -1,11 +1,14 @@
-import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
-
+import { pgTable, serial, text, integer, timestamp, index } from "drizzle-orm/pg-core";
+  
 export const links = pgTable("links", {
   id: serial("id").primaryKey(),
   code: text("code").notNull().unique(),
   originalUrl: text("original_url").notNull(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (t) => [
+  index("links_user_id_idx").on(t.userId),
+]);
 
 export const clicks = pgTable("clicks", {
   id: serial("id").primaryKey(),
