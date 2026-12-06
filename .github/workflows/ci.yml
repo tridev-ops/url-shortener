@@ -32,10 +32,13 @@ jobs:
       REDIS_URL: redis://localhost:6379/1
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm ci
-      - run: pnpx drizzle-kit migrate
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec drizzle-kit migrate
       - run: pnpm test
