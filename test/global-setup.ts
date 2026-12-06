@@ -7,13 +7,12 @@ import { Pool } from "pg";
 export default async function globalSetup() {
   const env = dotenv.config({
     path: resolve(process.cwd(), ".env.test"),
-    override: true,
   });
-  if (env.error) throw env.error;
+  if (env.error && !process.env.DATABASE_URL) throw env.error;
 
-  const connectionString = env.parsed?.DATABASE_URL;
+  const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
-    throw new Error(".env.test must define DATABASE_URL for test migrations");
+    throw new Error("DATABASE_URL must be defined in the environment or .env.test for test migrations");
   }
 
   const pool = new Pool({ connectionString });

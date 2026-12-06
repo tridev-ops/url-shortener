@@ -68,7 +68,7 @@ The server listens on `http://localhost:3000` by default.
 
 ## Tests
 
-Set `DATABASE_URL` in `.env.test` to a test database, then run `pnpm test`. Vitest applies the committed Drizzle migrations to that database before running tests.
+Set `DATABASE_URL` in `.env.test` to a test database, then run `pnpm test`. Vitest applies the committed Drizzle migrations before running tests. An existing `DATABASE_URL` environment variable takes precedence, as it does in CI.
 
 ## API
 
