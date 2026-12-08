@@ -56,14 +56,14 @@ Review Drizzle's proposed changes before confirming. For ongoing, reviewed schem
 4. Apply the committed database migrations:
 
 ```bash
-pnpm exec drizzle-kit migrate
+pnpm migrate
 ```
 
-When the schema changes, generate a migration, review and commit the files in `drizzle/`, then apply it with `pnpm exec drizzle-kit migrate`:
+When the schema changes, generate a migration, review and commit the files in `drizzle/`, then apply it with `pnpm migrate`:
 
 ```bash
 pnpm exec drizzle-kit generate
-pnpm exec drizzle-kit migrate
+pnpm migrate
 ```
 
 5. Start the server:

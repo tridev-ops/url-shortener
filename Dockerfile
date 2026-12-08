@@ -13,4 +13,4 @@ COPY . .
 ENV NODE_ENV=production
 
 # Apply any new migrations, then start the API
-CMD ["sh", "-c", "pnpm exec drizzle-kit migrate && pnpm start"]
+CMD ["sh", "-c", "pnpm migrate && pnpm start"]

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "start": "pnpm tsx src/server.ts",
+    "migrate": "tsx src/migrate.ts",
     "db:push": "drizzle-kit push"
   },
   "keywords": [],
