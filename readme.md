@@ -45,6 +45,14 @@ REDIS_URL=redis://localhost:6379
 - `REDIS_URL` is required.
 - `APP_URL` controls generated short URLs and defaults to `http://localhost:<PORT>`.
 
+For Neon, use its pooled connection string for the app's `DATABASE_URL`. For schema operations, add `MIGRATION_DATABASE_URL` with the direct (non-pooled) connection string from the Neon dashboard. Then push the current schema with:
+
+```bash
+pnpm db:push
+```
+
+Review Drizzle's proposed changes before confirming. For ongoing, reviewed schema changes, prefer generating and applying committed migrations as described below.
+
 4. Apply the committed database migrations:
 
 ```bash
