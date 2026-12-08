@@ -66,6 +66,15 @@ describe("link ownership", () => {
 });
 
 describe("POST /shorten", () => {
+    it("rejects reserved custom codes", async () => {
+        const res = await app.inject({
+            method: "POST", url: "/shorten",
+            payload: { url: "https://example.com", customCode: "health" },
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json()).toEqual({ error: "That code is reserved" });
+    });
+
     it("creates a link", async () => {
         const res = await app.inject({
             method: "POST", url: "/shorten",
@@ -107,6 +116,32 @@ describe("POST /shorten", () => {
         } finally {
             select.mockRestore();
         }
+    });
+});
+
+describe("GET /health", () => {
+    it("returns ok", async () => {
+        const res = await app.inject({ method: "GET", url: "/health" });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({ status: "ok" });
+    });
+});
+
+describe("GET /", () => {
+    it("returns API name and endpoints", async () => {
+        const res = await app.inject({ method: "GET", url: "/" });
+        expect(res.statusCode).toBe(200);
+        expect(res.json()).toEqual({
+            name: "URL shortener API",
+            endpoints: [
+                "POST /shorten",
+                "GET /:code",
+                "GET /:code/stats",
+                "POST /auth/register",
+                "POST /auth/login",
+                "GET /me/links",
+            ],
+        });
     });
 });
 

@@ -8,6 +8,8 @@ import { redis } from "./db/redis";
 import { optionalAuth, requireAuth } from "./guards";
 import "dotenv/config";
 
+const RESERVED_CODES = new Set(["health"]);
+
 const shortenSchema = {
   body: {
     type: "object",
@@ -111,6 +113,20 @@ export default function routes(fastify: FastifyInstance) {
     redis,
   });
 
+  fastify.get("/health", async () => ({ status: "ok" }));
+
+  fastify.get("/", async () => ({
+    name: "URL shortener API",
+    endpoints: [
+      "POST /shorten",
+      "GET /:code",
+      "GET /:code/stats",
+      "POST /auth/register",
+      "POST /auth/login",
+      "GET /me/links",
+    ],
+  }));
+
   fastify.post(
     "/shorten",
     {
@@ -129,6 +145,10 @@ export default function routes(fastify: FastifyInstance) {
         url: string;
         customCode: string | undefined;
       };
+
+      if (customCode && RESERVED_CODES.has(customCode)) {
+        return reply.code(400).send({ error: "That code is reserved" });
+      }
 
       // Check if url is valid
       let parsedUrl: URL;

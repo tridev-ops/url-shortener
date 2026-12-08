@@ -6,7 +6,8 @@ import authRoutes from "./auth";
 
 export function buildApp() {
   const app = Fastify({
-    logger: true
+    logger: process.env.NODE_ENV !== "test",
+    trustProxy: true,
   });
   const secret = process.env.JWT_SECRET;
   if (!secret) throw new Error("JWT_SECRET is not configured");

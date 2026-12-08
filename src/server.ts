@@ -3,10 +3,6 @@ import { buildApp } from './app'
 
 const app = buildApp();
 
-app.get('/', async (request, reply) => {
-  return { hello: 'world' }
-})
-
 /**
  * Run the server!
  */
