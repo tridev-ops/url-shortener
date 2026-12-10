@@ -1,7 +1,12 @@
 import "dotenv/config"
 import { buildApp } from './app'
+import cors from "@fastify/cors";
 
 const app = buildApp();
+
+app.register(cors, {
+  origin: process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : false,
+});
 
 /**
  * Run the server!

@@ -6,6 +6,8 @@ export type LinkRow = {
   clicks: number;
 };
 
+const API_URL = import.meta.env.VITE_API_URL ?? "";
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -16,7 +18,7 @@ async function request<T>(
   path: string,
   options: { method?: string; body?: unknown; token?: string | null } = {},
 ): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(API_URL + path, {
     method: options.method ?? "GET",
     headers: {
       ...(options.body ? { "Content-Type": "application/json" } : {}),
