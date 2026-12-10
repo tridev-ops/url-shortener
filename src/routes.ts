@@ -6,6 +6,7 @@ import { db } from "./db";
 import { links, clicks } from "./db/schema";
 import { redis } from "./db/redis";
 import { optionalAuth, requireAuth } from "./guards";
+import { HttpError } from "./errors";
 import "dotenv/config";
 
 const RESERVED_CODES = new Set(["health"]);
@@ -27,19 +28,6 @@ const shortenSchema = {
 
 function generateCode(byteLength = 4): string {
   return randomBytes(byteLength).toString("base64url");
-}
-
-export function getPgErrorCode(err: unknown): string | undefined {
-  if (!err || typeof err !== "object") return undefined;
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e.code ?? e.cause?.code;
-}
-
-class CustomCodeInUseError extends Error {
-  constructor() {
-    super("Custom code is already in use");
-    this.name = "CustomCodeInUseError";
-  }
 }
 
 async function isLinkAlreadyExists(originalUrl: string): Promise<boolean> {
@@ -69,19 +57,15 @@ async function createShortLink(
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     const code = customCode || generateCode(4);
-    try {
-      const [inserted] = await db
-        .insert(links)
-        .values({ code, originalUrl, userId })
-        .returning();
+    const [inserted] = await db
+      .insert(links)
+      .values({ code, originalUrl, userId })
+      .onConflictDoNothing()
+      .returning();
+    if (inserted) {
       return inserted;
-    } catch (err) {
-      if (getPgErrorCode(err) === "23505") {
-        if (customCode) throw new CustomCodeInUseError();
-        continue; // random code collided, try another
-      }
-      throw err;
     }
+    if (customCode) throw new HttpError(409, "Custom code is already in use");
   }
 
   throw new Error("Failed to generate a unique short code after max retries");
@@ -147,50 +131,38 @@ export default function routes(fastify: FastifyInstance) {
       };
 
       if (customCode && RESERVED_CODES.has(customCode)) {
-        return reply.code(400).send({ error: "That code is reserved" });
+        throw new HttpError(400, "That code is reserved");
       }
 
-      // Check if url is valid
-      let parsedUrl: URL;
-      try {
-        parsedUrl = new URL(url);
-        if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-          return reply
-            .code(400)
-            .send({ error: "Only http and https URLs are allowed" });
-        }
-      } catch {
-        return reply.code(400).send({ error: "Invalid URL" });
+      if (!URL.canParse(url)) {
+        throw new HttpError(400, "Invalid URL");
+      }
+      const parsedUrl = new URL(url);
+      if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+        throw new HttpError(400, "Only http and https URLs are allowed");
       }
 
-      try {
-        let userId: number | null = null;
-        if (
-          typeof request.user === "object" &&
-          request.user !== null &&
-          "sub" in request.user
-        ) {
-          const sub = (request.user as { sub?: unknown }).sub;
-          if (typeof sub === "string" || typeof sub === "number") {
-            const parsedUserId = Number(sub);
-            if (Number.isFinite(parsedUserId)) {
-              userId = parsedUserId;
-            }
+      let userId: number | null = null;
+      if (
+        typeof request.user === "object" &&
+        request.user !== null &&
+        "sub" in request.user
+      ) {
+        const sub = (request.user as { sub?: unknown }).sub;
+        if (typeof sub === "string" || typeof sub === "number") {
+          const parsedUserId = Number(sub);
+          if (Number.isFinite(parsedUserId)) {
+            userId = parsedUserId;
           }
         }
-
-        const link = await createShortLink(url, customCode, userId);
-        const shortUrl = buildShortUrl(link.code);
-        return reply.code(201).send({
-          code: link.code,
-          shortUrl,
-        });
-      } catch (err) {
-        if (err instanceof CustomCodeInUseError) {
-          return reply.code(409).send({ error: err.message });
-        }
-        throw err;
       }
+
+      const link = await createShortLink(url, customCode, userId);
+      const shortUrl = buildShortUrl(link.code);
+      return reply.code(201).send({
+        code: link.code,
+        shortUrl,
+      });
     },
   );
 

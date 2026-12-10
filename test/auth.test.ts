@@ -25,6 +25,7 @@ describe("auth", () => {
     await app.inject({ method: "POST", url: "/auth/register", payload: creds });
     const res = await app.inject({ method: "POST", url: "/auth/register", payload: creds });
     expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe("Email already registered");
   });
 
   it("logs in and returns a token", async () => {

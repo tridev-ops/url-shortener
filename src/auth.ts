@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { users } from "./db/schema";
-import { getPgErrorCode } from "./routes";
+import { HttpError } from "./errors";
 
 const credentialsSchema = {
   body: {
@@ -22,18 +22,15 @@ export default function authRoutes(app: FastifyInstance) {
     const { email, password } = req.body as { email: string; password: string };
     const passwordHash = await bcrypt.hash(password, 10);
 
-    try {
-      const [user] = await db
-        .insert(users)
-        .values({ email: email.toLowerCase(), passwordHash })
-        .returning({ id: users.id, email: users.email });
-      return reply.code(201).send(user);
-    } catch (err) {
-      if (getPgErrorCode(err) === "23505") {
-        return reply.code(409).send({ error: "Email already registered" });
-      }
-      throw err;
+    const [user] = await db
+      .insert(users)
+      .values({ email: email.toLowerCase(), passwordHash })
+      .onConflictDoNothing()
+      .returning({ id: users.id, email: users.email });
+    if (!user) {
+      throw new HttpError(409, "Email already registered");
     }
+    return reply.code(201).send(user);
   });
 
   app.post("/auth/login", { schema: credentialsSchema }, async (req, reply) => {
@@ -50,7 +47,10 @@ export default function authRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: "Invalid email or password" });
     }
 
-    const token = app.jwt.sign({ sub: String(user.id) }, { expiresIn: "1h" });
+    const token = (app as typeof app & { jwt: { sign(payload: { sub: string }, options: { expiresIn: string }): string } }).jwt.sign(
+      { sub: String(user.id) },
+      { expiresIn: "1h" }
+    );
     return { token };
   });
 }

@@ -1,5 +1,5 @@
 import "@fastify/jwt";
-import { FastifyReply, FastifyRequest } from "fastify";
+import { FastifyRequest } from "fastify";
 
 declare module "@fastify/jwt" {
   interface FastifyJWT {
@@ -8,17 +8,13 @@ declare module "@fastify/jwt" {
   }
 }
 
-export async function requireAuth(request: FastifyRequest, reply: FastifyReply) {
-  try {
-    await request.jwtVerify();
-  } catch {
-    return reply.code(401).send({ error: "Unauthorized" });
-  }
+export async function requireAuth(request: FastifyRequest) {
+  await request.jwtVerify();
 }
 
 // No Authorization header: continue as anonymous. A header that's present
 // but invalid or expired is still a 401, instead of silently becoming anonymous.
-export async function optionalAuth(request: FastifyRequest, reply: FastifyReply) {
+export async function optionalAuth(request: FastifyRequest) {
   if (!request.headers.authorization) return;
-  return requireAuth(request, reply);
+  return requireAuth(request);
 }

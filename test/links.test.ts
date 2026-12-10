@@ -47,6 +47,7 @@ describe("link ownership", () => {
   it("rejects an invalid token with 401", async () => {
     const res = await shorten({ url: "https://example.com" }, "not-a-real-token");
     expect(res.statusCode).toBe(401);
+    expect(res.json().error).toBe("Unauthorized");
   });
 
   it("gives each user their own link for the same URL", async () => {
@@ -72,7 +73,10 @@ describe("POST /shorten", () => {
             payload: { url: "https://example.com", customCode: "health" },
         });
         expect(res.statusCode).toBe(400);
-        expect(res.json()).toEqual({ error: "That code is reserved" });
+        expect(res.json()).toMatchObject({
+            error: "That code is reserved",
+            requestId: expect.any(String),
+        });
     });
 
     it("creates a link", async () => {
@@ -92,13 +96,28 @@ describe("POST /shorten", () => {
         expect(res.statusCode).toBe(400);
     });
 
+    it("rejects malformed URLs through the global error handler", async () => {
+        const res = await app.inject({
+            method: "POST", url: "/shorten",
+            payload: { url: "not a URL" },
+        });
+        expect(res.statusCode).toBe(400);
+        expect(res.json()).toMatchObject({
+            error: "Invalid URL",
+            requestId: expect.any(String),
+        });
+    });
+
     it("returns 409 when a custom code is taken", async () => {
         await app.inject({ method: "POST", url: "/shorten",
             payload: { url: "https://a.com", customCode: "mine" } });
         const res = await app.inject({ method: "POST", url: "/shorten",
             payload: { url: "https://b.com", customCode: "mine" } });
         expect(res.statusCode).toBe(409);
-        expect(res.json()).toEqual({ error: "Custom code is already in use" });
+        expect(res.json()).toMatchObject({
+            error: "Custom code is already in use",
+            requestId: expect.any(String),
+        });
     });
 
     it("does not swallow unexpected errors", async () => {
